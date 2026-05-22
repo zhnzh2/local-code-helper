@@ -58,8 +58,9 @@
 
                 <button id="loadProjectBtn">重新加载项目</button>
 
-                <label>重点阅读文件（可选）</label>
-                <textarea id="fileList" placeholder="留空则默认读取项目内所有可读代码文件；也可以填写 main.py, app.py, src/index.ts"></textarea>
+                <label>重点阅读文件（从项目结构中勾选）</label>
+                <div id="selectedFilesSummary" class="selected-files-summary">当前未勾选重点阅读文件。</div>
+                <textarea id="fileList" class="hidden-file-list" placeholder="内部保存勾选文件路径"></textarea>
 
                 <h3>项目结构</h3>
                 <div id="projectTreeContainer">尚未加载项目</div>
