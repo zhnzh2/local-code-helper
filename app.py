@@ -8,7 +8,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from config import validate_config, OPENROUTER_MODEL
+from config import (
+    validate_config,
+    OPENROUTER_MODEL,
+    MODEL_OPTIONS,
+    get_model_display_name,
+    normalize_model_id,
+)
 from prompts import (
     SYSTEM_PROMPT,
     CHAT_PROMPT_TEMPLATE,
@@ -119,6 +125,7 @@ class CreateConversationRequest(BaseModel):
     project_paths: list[str] = []
     files: list[str] = []
     title: str | None = None
+    model: str | None = None
 
 class ConversationIdRequest(BaseModel):
     conversation_id: str
@@ -129,6 +136,7 @@ class UpdateConversationRequest(BaseModel):
     project_paths: list[str] | None = None
     files: list[str] | None = None
     title: str | None = None
+    model: str | None = None
 
 class SaveHistoryRequest(BaseModel):
     conversation_id: str
@@ -236,7 +244,7 @@ def format_history(history: list[dict], max_items: int = 8) -> str:
         if role == "user":
             role_name = "用户"
         elif role == "assistant":
-            role_name = "AI"
+            role_name = "助手"
         else:
             role_name = role
 
@@ -437,6 +445,32 @@ def build_suggestion_payload(project_root: Path, answer: str) -> tuple[list[dict
 
     return suggestions, checks
 
+def get_conversation_model(conversation: dict) -> str:
+    return normalize_model_id(conversation.get("model") or OPENROUTER_MODEL)
+
+
+def build_modify_summary(answer: str, suggestions: list[dict]) -> str:
+    if not suggestions:
+        return "模型没有生成可自动应用的 JSON 修改建议，原始回复已保存在右侧面板。"
+
+    json_start = answer.find("[")
+    json_end = answer.rfind("]")
+
+    summary_text = ""
+
+    try:
+        if json_start > 0:
+            summary_text = answer[:json_start].strip()
+        elif json_end != -1 and json_end < len(answer) - 1:
+            summary_text = answer[json_end + 1:].strip()
+    except Exception:
+        summary_text = ""
+
+    if not summary_text:
+        summary_text = f"已生成 {len(suggestions)} 条修改建议，请在右侧面板查看。"
+
+    return summary_text
+
 # ============================================================
 # Startup / Page
 # ============================================================
@@ -454,6 +488,8 @@ def index(request: Request):
         {
             "default_project_path": str(BASE_DIR),
             "model_name": OPENROUTER_MODEL,
+            "model_display_name": get_model_display_name(OPENROUTER_MODEL),
+            "model_options": MODEL_OPTIONS,
         },
     )
 
@@ -470,6 +506,14 @@ def health():
         "index_exists": (TEMPLATES_DIR / "index.html").exists(),
     }
 
+@app.get("/api/models")
+def api_models():
+    return {
+        "ok": True,
+        "default_model": OPENROUTER_MODEL,
+        "default_model_name": get_model_display_name(OPENROUTER_MODEL),
+        "model_options": MODEL_OPTIONS,
+    }
 
 # ============================================================
 # Project Info
@@ -570,6 +614,7 @@ def api_create_conversation(req: CreateConversationRequest):
             project_paths=resolved_paths,
             files=req.files,
             title=req.title,
+            model=req.model,
         )
 
         return {
@@ -619,6 +664,8 @@ def api_load_conversation(req: ConversationIdRequest):
                     "project_path": conversation.get("project_path", ""),
                     "project_paths": conversation.get("project_paths", []),
                     "files": conversation.get("files", []),
+                    "model": conversation.get("model") or OPENROUTER_MODEL,
+                    "model_name": get_model_display_name(conversation.get("model") or OPENROUTER_MODEL),
                     "history": history,
                     "created_at": conversation.get("created_at"),
                     "updated_at": conversation.get("updated_at"),
@@ -640,8 +687,8 @@ def api_update_conversation(req: UpdateConversationRequest):
             project_paths=req.project_paths,
             files=req.files,
             title=req.title,
+            model=req.model,
         )
-
         if conversation is None:
             return {
                 "ok": False,
@@ -760,9 +807,12 @@ def chat_by_conversation(req: ChatRequest):
             "content": context_prompt,
         })
 
+        selected_model = get_conversation_model(conversation)
+
         answer = ask_ai_with_messages(
             system_prompt=SYSTEM_PROMPT,
             messages=messages,
+            model=selected_model,
         )
 
         new_history = list(history)
@@ -775,6 +825,8 @@ def chat_by_conversation(req: ChatRequest):
             "id": str(uuid.uuid4()),
             "role": "assistant",
             "content": answer,
+            "model": selected_model,
+            "model_name": get_model_display_name(selected_model),
         })
 
         save_conversation_by_id(req.conversation_id, new_history)
@@ -829,9 +881,12 @@ def modify_suggestions_by_conversation(req: ModifySuggestionsRequest):
             "content": user_prompt,
         })
 
+        selected_model = get_conversation_model(conversation)
+
         answer = ask_ai_with_messages(
             system_prompt=SYSTEM_PROMPT,
             messages=messages,
+            model=selected_model,
         )
 
         print("\n========== MODIFY SUGGESTIONS RAW OUTPUT ==========")
@@ -841,29 +896,19 @@ def modify_suggestions_by_conversation(req: ModifySuggestionsRequest):
         suggestions, suggestion_checks = build_suggestion_payload(project_root, answer)
         suggestion_id = str(uuid.uuid4())
 
-        # 从模型原始输出中提取简短文字回复
-        summary_text = "已生成修改建议，请在右侧面板查看。"
-        try:
-            json_start = answer.find("[")
-            json_end = answer.rfind("]")
-            if json_start > 0:
-                summary_text = answer[:json_start].strip()
-            elif json_end != -1 and json_end < len(answer) - 1:
-                summary_text = answer[json_end + 1:].strip()
-            if not summary_text:
-                summary_text = "已生成修改建议，请在右侧面板查看。"
-        except Exception:
-            pass
-
+        summary_text = build_modify_summary(answer, suggestions)
         assistant_message = {
             "id": str(uuid.uuid4()),
             "role": "assistant",
             "content": summary_text,
             "has_suggestions": True,
+            "model": selected_model,
+            "model_name": get_model_display_name(selected_model),
             "suggestion_id": suggestion_id,
             "metadata": {
                 "suggestions": suggestions,
                 "suggestion_checks": suggestion_checks,
+                "raw_answer": answer,
             },
             "suggestion_checks": suggestion_checks,
             "suggestion_prompt": user_prompt,
@@ -977,19 +1022,7 @@ def modify_suggestions(req: LegacyModifySuggestionsRequest):
         suggestion_id = str(uuid.uuid4())
 
         # 从模型原始输出中提取简短文字回复
-        summary_text = "已生成修改建议，请在右侧面板查看。"
-        try:
-            # 尝试从 answer 中提取 JSON 之前或之后的文字
-            json_start = answer.find("[")
-            json_end = answer.rfind("]")
-            if json_start > 0:
-                summary_text = answer[:json_start].strip()
-            elif json_end != -1 and json_end < len(answer) - 1:
-                summary_text = answer[json_end + 1:].strip()
-            if not summary_text:
-                summary_text = "已生成修改建议，请在右侧面板查看。"
-        except Exception:
-            pass
+        summary_text = build_modify_summary(answer, suggestions)
 
         assistant_message = {
             "id": str(uuid.uuid4()),
@@ -1000,6 +1033,7 @@ def modify_suggestions(req: LegacyModifySuggestionsRequest):
             "metadata": {
                 "suggestions": suggestions,
                 "suggestion_checks": suggestion_checks,
+                "raw_answer": answer,
             },
             "suggestion_checks": suggestion_checks,
             "suggestion_prompt": user_prompt,

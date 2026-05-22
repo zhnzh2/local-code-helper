@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>Local Code Helper</title>
+    <title>Local Code Helper - {{ model_display_name }}</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -22,6 +22,7 @@
             <!-- 顶部工具栏 -->
             <header class="toolbar">
                 <button id="projectSettingsBtn">⚙ 项目设置</button>
+                <button id="modelSettingsBtn" class="secondary-btn model-toolbar-btn">🤖 模型：{{ model_display_name }}</button>
                 <button id="renameConversationBtn" class="secondary-btn rename-toolbar-btn">✎ 重命名对话</button>
                 <button id="clearChatBtn" class="secondary-btn">🗑 清空对话</button>
             </header>
@@ -83,6 +84,22 @@
             </div>
         </div>
 
+        <!-- 模型选择模态框 -->
+        <div id="modelModal" class="modal">
+            <div class="modal-content model-modal-content">
+                <span class="close" id="modelModalClose">&times;</span>
+                <h2>选择对话模型</h2>
+
+                <p class="model-help">
+                    当前模型会保存到当前对话中。切换对话时，会自动恢复该对话使用的模型。
+                </p>
+
+                <div id="modelList" class="model-list"></div>
+
+                <p id="modelStatus" class="model-status"></p>
+            </div>
+        </div>
+
         <!-- 修改建议面板 -->
         <div id="suggestionPanel" class="suggestion-panel collapsed">
             <div class="panel-header">
@@ -95,10 +112,6 @@
             <div id="suggestionContent" class="suggestion-content"></div>
         </div>
     </div>
-
-    <script>
-        const CURRENT_MODEL = "{{ model_name }}";
-    </script>
 
     <script src="/static/app.js"></script>
 </body>

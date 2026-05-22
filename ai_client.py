@@ -5,8 +5,8 @@ from config import (
     OPENROUTER_MODEL,
     APP_NAME,
     APP_URL,
+    normalize_model_id,
 )
-
 
 client = OpenAI(
     base_url="https://openrouter.ai/api/v1",
@@ -14,9 +14,15 @@ client = OpenAI(
 )
 
 
-def ask_code_assistant(system_prompt: str, user_prompt: str) -> str:
+def ask_code_assistant(
+    system_prompt: str,
+    user_prompt: str,
+    model: str | None = None,
+) -> str:
+    selected_model = normalize_model_id(model)
+
     response = client.chat.completions.create(
-        model=OPENROUTER_MODEL,
+        model=selected_model,
         messages=[
             {
                 "role": "system",
@@ -41,7 +47,11 @@ def ask_code_assistant(system_prompt: str, user_prompt: str) -> str:
 
     return message.content
 
-def ask_ai_with_messages(system_prompt: str, messages: list[dict]) -> str:
+def ask_ai_with_messages(
+    system_prompt: str,
+    messages: list[dict],
+    model: str | None = None,
+) -> str:
     """
     支持多轮上下文的对话调用。
 
@@ -73,8 +83,10 @@ def ask_ai_with_messages(system_prompt: str, messages: list[dict]) -> str:
             "content": content.strip(),
         })
 
+    selected_model = normalize_model_id(model)
+
     response = client.chat.completions.create(
-        model=OPENROUTER_MODEL,
+        model=selected_model,
         messages=safe_messages,
         extra_headers={
             "HTTP-Referer": APP_URL,

@@ -3,7 +3,7 @@ import hashlib
 import uuid
 from pathlib import Path
 from datetime import datetime
-
+from config import OPENROUTER_MODEL, normalize_model_id
 
 BASE_DIR = Path(__file__).resolve().parent
 CONVERSATION_DIR = BASE_DIR / ".code_helper_data" / "conversations"
@@ -124,6 +124,7 @@ def create_conversation(
     files: list[str] | None = None,
     title: str | None = None,
     project_path: str | None = None,
+    model: str | None = None,
 ) -> dict:
     conversation_id = uuid.uuid4().hex[:12]
     if project_paths is None and project_path is not None:
@@ -138,6 +139,7 @@ def create_conversation(
     now = _now()
 
     manual_title = bool(title and title.strip())
+    selected_model = normalize_model_id(model)
 
     conversation = {
         "id": conversation_id,
@@ -146,6 +148,7 @@ def create_conversation(
         "project_path": project_paths_resolved[0] if project_paths_resolved else "",
         "project_paths": project_paths_resolved,
         "files": files or [],
+        "model": selected_model,
         "history": [],
         "created_at": now,
         "updated_at": now,
@@ -187,6 +190,7 @@ def list_conversations() -> list[dict]:
             "project_path": project_path,
             "project_paths": data.get("project_paths", []),
             "files": data.get("files", []),
+            "model": data.get("model") or OPENROUTER_MODEL,
             "history_length": len(history),
             "created_at": data.get("created_at", ""),
             "updated_at": data.get("updated_at", ""),
@@ -227,6 +231,7 @@ def update_conversation_meta(
     project_paths: list[str] | None = None,
     files: list[str] | None = None,
     title: str | None = None,
+    model: str | None = None,
 ) -> dict | None:
     conversation = get_conversation(conversation_id)
 
@@ -256,6 +261,8 @@ def update_conversation_meta(
         title = title.strip()
         conversation["title"] = title or "未命名对话"
         conversation["manual_title"] = True
+    if model is not None:
+        conversation["model"] = normalize_model_id(model)
 
     conversation["updated_at"] = _now()
 

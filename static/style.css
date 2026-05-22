@@ -698,3 +698,119 @@ textarea {
     line-height: 1.5;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
 }
+
+/* ===== 模型选择 ===== */
+
+.model-toolbar-btn {
+    background: #4f46e5;
+}
+
+.model-toolbar-btn:hover {
+    background: #4338ca;
+}
+
+.model-modal-content {
+    width: 720px;
+}
+
+.model-help {
+    margin: 6px 0 14px;
+    color: #6b7280;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.model-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 58vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.model-group {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #f9fafb;
+    padding: 12px;
+}
+
+.model-group-title {
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 8px;
+}
+
+.model-item {
+    width: 100%;
+    text-align: left;
+    background: #ffffff;
+    color: #111827;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+
+.model-item:last-child {
+    margin-bottom: 0;
+}
+
+.model-item:hover {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+}
+
+.model-item.active {
+    background: #dbeafe;
+    border-color: #2563eb;
+}
+
+.model-item-name {
+    font-weight: 700;
+    margin-bottom: 3px;
+}
+
+.model-item-id {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: #4b5563;
+    margin-bottom: 4px;
+}
+
+.model-item-desc {
+    font-size: 12px;
+    color: #6b7280;
+    line-height: 1.4;
+}
+
+.model-status {
+    min-height: 20px;
+    margin-top: 12px;
+    color: #2563eb;
+    font-weight: 700;
+}
+
+.model-status.error {
+    color: #dc2626;
+}
+
+.model-item.disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    background: #f3f4f6;
+}
+
+.model-item.disabled:hover {
+    background: #f3f4f6;
+    border-color: #e5e7eb;
+}
+
+.model-item-meta {
+    margin-top: 5px;
+    font-size: 11px;
+    color: #6b7280;
+    line-height: 1.4;
+}

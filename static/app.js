@@ -9,6 +9,9 @@ let conversations = [];
 let pendingRenameConversationId = null;
 let currentSuggestionIndex = -1;
 
+let currentModel = "";
+let currentModelName = "";
+let modelOptions = [];
 // ============================================================
 // 基础读取函数
 // ============================================================
@@ -43,6 +46,38 @@ function populateProjectPathInputs(paths) {
         row.appendChild(btn);
         container.appendChild(row);
     });
+}
+
+function getModelDisplayName(modelId) {
+    if (!modelId) {
+        return currentModelName || currentModel || "AI";
+    }
+
+    for (const group of modelOptions) {
+        for (const model of group.models || []) {
+            if (model.id === modelId) {
+                return model.name || model.id;
+            }
+        }
+    }
+
+    return modelId;
+}
+
+
+function updateModelButton() {
+    const btn = document.getElementById("modelSettingsBtn");
+
+    if (!btn) {
+        return;
+    }
+
+    btn.textContent = `🤖 模型：${currentModelName || getModelDisplayName(currentModel)}`;
+}
+
+
+function getAssistantName(meta = {}) {
+    return meta.model_name || getModelDisplayName(meta.model || currentModel) || "AI";
 }
 
 // 绑定添加路径按钮
@@ -88,6 +123,65 @@ function getFiles() {
 
 function getMessage() {
     return document.getElementById("messageInput").value.trim();
+}
+
+async function loadModelOptions() {
+    if (modelOptions.length > 0) {
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/models", {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin",
+            headers: {
+                "Accept": "application/json",
+            },
+        });
+
+        const text = await response.text();
+        let result = null;
+
+        try {
+            result = text ? JSON.parse(text) : {};
+        } catch (error) {
+            showGlobalError(
+                "加载模型列表失败：服务器返回的不是 JSON。\n" +
+                `HTTP 状态：${response.status}\n` +
+                `返回内容：${text.slice(0, 500)}`
+            );
+            return;
+        }
+
+        if (!response.ok || !result.ok) {
+            showGlobalError(
+                "加载模型列表失败：\n" +
+                (result.error || result.detail || `HTTP ${response.status}`)
+            );
+            return;
+        }
+
+        modelOptions = Array.isArray(result.model_options)
+            ? result.model_options
+            : [];
+
+        if (!currentModel) {
+            currentModel = result.default_model || "";
+        }
+
+        if (!currentModelName) {
+            currentModelName = result.default_model_name || getModelDisplayName(currentModel);
+        }
+
+        updateModelButton();
+    } catch (error) {
+        showGlobalError(
+            "加载模型列表网络错误：\n" +
+            `${error.message}\n` +
+            `当前页面：${window.location.href}`
+        );
+    }
 }
 
 async function postJson(url, data) {
@@ -182,7 +276,7 @@ function addMessage(role, content, meta = {}) {
 
     const name = document.createElement("span");
     name.className = "message-name";
-    name.textContent = role === "user" ? "你" : "AI";
+    name.textContent = role === "user" ? "zhnzh" : getAssistantName(meta);
     header.appendChild(name);
 
     if (role === "assistant" && meta.has_suggestions) {
@@ -205,13 +299,21 @@ function addMessage(role, content, meta = {}) {
                         ? meta.suggestion_checks
                         : [];
 
-            renderSuggestions(suggestions, checks);
+            const rawAnswer =
+                meta.metadata?.raw_answer ||
+                meta.suggestion_raw ||
+                "";
+
+            renderSuggestions(suggestions, checks, rawAnswer);
             openSuggestionPanel();
 
-            document.getElementById("suggestionStatus").textContent =
-                suggestions.length > 0
-                    ? `已加载该条对话对应的 ${suggestions.length} 条修改建议。`
-                    : "该条对话没有解析出有效修改建议。";
+            if (suggestions.length > 0) {
+                document.getElementById("suggestionStatus").textContent =
+                    `已加载该条对话对应的 ${suggestions.length} 条修改建议。`;
+            } else {
+                document.getElementById("suggestionStatus").textContent =
+                    "该条对话没有解析出有效 JSON 修改建议，原始回复如下。";
+            }
         });
 
         header.appendChild(btn);
@@ -575,6 +677,10 @@ async function switchConversation(conversationId) {
     currentConversationId = conversation.id;
     history = conversation.history || [];
 
+    currentModel = conversation.model || currentModel;
+    currentModelName = conversation.model_name || getModelDisplayName(currentModel);
+    updateModelButton();
+
     const projectPaths =
         Array.isArray(conversation.project_paths) && conversation.project_paths.length > 0
             ? conversation.project_paths
@@ -604,6 +710,7 @@ async function createNewConversation() {
         project_path: projectPaths.length > 0 ? projectPaths[0] : "",
         files: getFiles(),
         title: null,
+        model: currentModel,
     });
 
     if (!result.ok) {
@@ -621,6 +728,7 @@ async function createNewConversationSilently() {
         project_path: "",
         files: [],
         title: null,
+        model: currentModel,
     });
 
     if (!result.ok) {
@@ -799,6 +907,7 @@ async function loadProject() {
             project_path: projectPaths.length > 0 ? projectPaths[0] : "",
             files: files,
             title: null,
+            model: currentModel,
         });
 
         if (!createResult.ok) {
@@ -936,7 +1045,7 @@ async function sendModifyRequest() {
         const suggestions = result.suggestions || [];
         const checks = result.suggestion_checks || [];
 
-        renderSuggestions(suggestions, checks);
+        renderSuggestions(suggestions, checks, result.raw_answer || result.answer || "");
 
         if (suggestions.length > 0) {
             document.getElementById("suggestionStatus").textContent =
@@ -968,14 +1077,20 @@ async function sendModifyRequest() {
 // 修改建议渲染与应用
 // ============================================================
 
-function renderSuggestions(suggestions, checks = []) {
+function renderSuggestions(suggestions, checks = [], rawAnswer = "") {
     const container = document.getElementById("suggestionContent");
     container.innerHTML = "";
 
     if (!suggestions || suggestions.length === 0) {
         const fallback = document.createElement("div");
         fallback.className = "suggestion-raw";
-        fallback.textContent = "没有成功解析出 JSON 修改建议。请查看终端中的原始模型输出。";
+
+        if (rawAnswer) {
+            fallback.innerHTML = renderMarkdownText(rawAnswer);
+        } else {
+            fallback.textContent = "没有成功解析出 JSON 修改建议，也没有拿到模型原始回复。";
+        }
+
         container.appendChild(fallback);
         return;
     }
@@ -1124,15 +1239,130 @@ function closeRenameModal() {
     document.getElementById("renameStatus").textContent = "";
 }
 
+async function openModelModal() {
+    await loadModelOptions();
+    renderModelList();
+    document.getElementById("modelModal").classList.add("show");
+}
+
+function closeModelModal() {
+    document.getElementById("modelModal").classList.remove("show");
+    document.getElementById("modelStatus").textContent = "";
+}
+
+
+function renderModelList() {
+    const container = document.getElementById("modelList");
+
+    if (!container) {
+        return;
+    }
+
+    container.innerHTML = "";
+
+    if (!Array.isArray(modelOptions) || modelOptions.length === 0) {
+        container.textContent = "没有可用模型列表。请检查 /api/models 是否正常返回。";
+        return;
+    }
+
+    for (const group of modelOptions) {
+        const groupBox = document.createElement("div");
+        groupBox.className = "model-group";
+
+        const groupTitle = document.createElement("div");
+        groupTitle.className = "model-group-title";
+        groupTitle.textContent = group.company || "其他模型";
+        groupBox.appendChild(groupTitle);
+
+        for (const model of group.models || []) {
+            const canChat = model.chat !== false;
+
+            const item = document.createElement("button");
+            item.type = "button";
+            item.className =
+                "model-item" +
+                (model.id === currentModel ? " active" : "") +
+                (!canChat ? " disabled" : "");
+            item.disabled = !canChat;
+
+            const name = document.createElement("div");
+            name.className = "model-item-name";
+            name.textContent = model.name || model.id;
+
+            const id = document.createElement("div");
+            id.className = "model-item-id";
+            id.textContent = model.id;
+
+            const desc = document.createElement("div");
+            desc.className = "model-item-desc";
+            desc.textContent = model.description || "";
+
+            const meta = document.createElement("div");
+            meta.className = "model-item-meta";
+            meta.textContent = [
+                model.context ? `上下文 ${model.context}` : "",
+                model.input_price ? `输入 ${model.input_price}` : "",
+                model.output_price ? `输出 ${model.output_price}` : "",
+                model.released ? model.released : "",
+            ].filter(Boolean).join(" · ");
+
+            if (!canChat) {
+                meta.textContent = "暂不支持作为文本对话模型 · " + meta.textContent;
+            }
+
+            item.appendChild(name);
+            item.appendChild(id);
+            item.appendChild(desc);
+            item.appendChild(meta);
+
+            if (canChat) {
+                item.addEventListener("click", async () => {
+                    await selectModel(model.id, model.name || model.id);
+                });
+            }
+
+            groupBox.appendChild(item);
+        }
+
+        container.appendChild(groupBox);
+    }
+}
+
+async function selectModel(modelId, modelName) {
+    currentModel = modelId;
+    currentModelName = modelName || getModelDisplayName(modelId);
+
+    updateModelButton();
+    renderModelList();
+
+    const status = document.getElementById("modelStatus");
+    status.textContent = `已切换为：${currentModelName}`;
+
+    if (!currentConversationId) {
+        return;
+    }
+
+    const result = await postJson("/api/conversations/update", {
+        conversation_id: currentConversationId,
+        model: currentModel,
+    });
+
+    if (!result.ok) {
+        status.textContent = "保存模型设置失败：" + result.error;
+        status.classList.add("error");
+        return;
+    }
+
+    status.classList.remove("error");
+}
+
 function openSuggestionPanel() {
     document.getElementById("suggestionPanel").classList.remove("collapsed");
 }
 
-
 function closeSuggestionPanel() {
     document.getElementById("suggestionPanel").classList.add("collapsed");
 }
-
 
 function updateSendButton() {
     const btn = document.getElementById("sendBtn");
@@ -1208,6 +1438,8 @@ async function clearChat() {
 
 function bindEvents() {
     document.getElementById("projectSettingsBtn").addEventListener("click", openProjectModal);
+    document.getElementById("modelSettingsBtn").addEventListener("click", openModelModal);
+    document.getElementById("modelModalClose").addEventListener("click", closeModelModal);
 
     document.getElementById("renameConversationBtn").addEventListener("click", () => {
         if (!currentConversationId) {
@@ -1244,9 +1476,11 @@ function bindEvents() {
         if (event.target === document.getElementById("projectModal")) {
             closeProjectModal();
         }
-
         if (event.target === document.getElementById("renameModal")) {
             closeRenameModal();
+        }
+        if (event.target === document.getElementById("modelModal")) {
+            closeModelModal();
         }
     });
 
@@ -1263,9 +1497,7 @@ function bindEvents() {
 
     const newConversationBtn = document.getElementById("newConversationBtn");
 
-    if (newConversationBtn) {
-        newConversationBtn.addEventListener("click", createNewConversation);
-    }
+    if (newConversationBtn)  newConversationBtn.addEventListener("click", createNewConversation);
 
     const conversationList = document.getElementById("conversationList");
 
@@ -1282,7 +1514,7 @@ function bindEvents() {
 
 async function loadInitialState() {
     updateSendButton();
-
+    updateModelButton();
     const modeBtn = document.getElementById("modifySuggestionBtn");
 
     if (modeBtn) {
@@ -1290,6 +1522,7 @@ async function loadInitialState() {
         modeBtn.textContent = "普通聊天模式";
     }
 
+    await loadModelOptions();
     await refreshConversationList();
 
     if (conversations.length > 0) {
