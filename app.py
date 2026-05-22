@@ -26,7 +26,6 @@ from project_reader import (
     collect_file_context,
     collect_all_project_files,
     read_text_file,
-    build_project_file_tree,
 )
 from ai_client import ask_code_assistant, ask_ai_with_messages
 from writer import (
@@ -476,6 +475,11 @@ def build_modify_summary(answer: str, suggestions: list[dict]) -> str:
 # Startup / Page
 # ============================================================
 
+@app.on_event("startup")
+def startup_check():
+    validate_config()
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(
@@ -578,29 +582,6 @@ def load_project_info(project_path: str = ""):
             "ok": True,
             "project_path": str(project_root),
             "tree": tree,
-        }
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-@app.get("/api/project-file-tree")
-def api_project_file_tree(project_path: str = ""):
-    if not project_path:
-        return {
-            "ok": True,
-            "project_path": "",
-            "tree": [],
-        }
-
-    try:
-        project_root = resolve_project_root(project_path)
-
-        return {
-            "ok": True,
-            "project_path": str(project_root),
-            "tree": build_project_file_tree(project_root),
         }
     except Exception as exc:
         return {
