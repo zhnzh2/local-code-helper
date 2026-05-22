@@ -8,6 +8,7 @@ let currentConversationId = null;
 let conversations = [];
 let pendingRenameConversationId = null;
 let currentSuggestionIndex = -1;
+let selectedFileSet = new Set();
 
 let currentModel = "";
 let currentModelName = "";
@@ -120,6 +121,39 @@ function getFiles() {
         .filter(Boolean);
 }
 
+function setFilesFromSelectedSet() {
+    const files = Array.from(selectedFileSet).sort();
+    const fileList = document.getElementById("fileList");
+
+    if (fileList) {
+        fileList.value = files.join(", ");
+    }
+
+    updateSelectedFilesSummary();
+}
+
+
+function updateSelectedFilesSummary() {
+    const summary = document.getElementById("selectedFilesSummary");
+
+    if (!summary) {
+        return;
+    }
+
+    const files = Array.from(selectedFileSet).sort();
+
+    if (files.length === 0) {
+        summary.textContent = "当前未勾选重点阅读文件。普通聊天只提供项目结构；生成修改建议时会按当前策略读取项目文件。";
+        return;
+    }
+
+    summary.textContent = `已勾选 ${files.length} 个重点阅读文件：${files.join(", ")}`;
+}
+
+function loadSelectedSetFromFileList() {
+    selectedFileSet = new Set(getFiles());
+    updateSelectedFilesSummary();
+}
 
 function getMessage() {
     return document.getElementById("messageInput").value.trim();
@@ -691,6 +725,7 @@ async function switchConversation(conversationId) {
     populateProjectPathInputs(projectPaths);
 
     document.getElementById("fileList").value = (conversation.files || []).join(", ");
+    loadSelectedSetFromFileList();
 
     renderHistory();
 
@@ -812,12 +847,92 @@ function showRenameStatus(message, isError = false) {
 // 项目设置
 // ============================================================
 
+function renderFileTreeNodes(nodes, projectPath) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "file-tree-list";
+
+    for (const node of nodes || []) {
+        const row = document.createElement("div");
+        row.className = "file-tree-row " + node.type;
+
+        if (node.type === "dir") {
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "file-tree-toggle";
+            toggle.textContent = "−";
+
+            const icon = document.createElement("span");
+            icon.textContent = "📁";
+
+            const name = document.createElement("span");
+            name.textContent = node.name;
+
+            row.appendChild(toggle);
+            row.appendChild(icon);
+            row.appendChild(name);
+
+            const childrenBox = document.createElement("div");
+            childrenBox.className = "file-tree-children";
+            childrenBox.appendChild(renderFileTreeNodes(node.children || [], projectPath));
+
+            toggle.addEventListener("click", () => {
+                const collapsed = childrenBox.style.display === "none";
+                childrenBox.style.display = collapsed ? "block" : "none";
+                toggle.textContent = collapsed ? "−" : "+";
+            });
+
+            wrapper.appendChild(row);
+            wrapper.appendChild(childrenBox);
+            continue;
+        }
+
+        if (node.type === "file") {
+            const spacer = document.createElement("span");
+            spacer.style.width = "22px";
+            spacer.style.display = "inline-block";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "file-tree-checkbox";
+            checkbox.checked = selectedFileSet.has(node.path);
+
+            const icon = document.createElement("span");
+            icon.textContent = "📄";
+
+            const name = document.createElement("span");
+            name.textContent = node.name;
+            name.title = node.path;
+
+            checkbox.addEventListener("change", () => {
+                if (checkbox.checked) {
+                    selectedFileSet.add(node.path);
+                } else {
+                    selectedFileSet.delete(node.path);
+                }
+
+                setFilesFromSelectedSet();
+            });
+
+            row.appendChild(spacer);
+            row.appendChild(checkbox);
+            row.appendChild(icon);
+            row.appendChild(name);
+
+            wrapper.appendChild(row);
+        }
+    }
+
+    return wrapper;
+}
+
 async function loadProjectTreesOnly(projectPaths) {
     const container = document.getElementById("projectTreeContainer");
 
     if (!container) {
         return;
     }
+
+    loadSelectedSetFromFileList();
 
     if (!projectPaths || projectPaths.length === 0) {
         container.innerHTML = "";
@@ -834,14 +949,14 @@ async function loadProjectTreesOnly(projectPaths) {
 
     for (const path of projectPaths) {
         const itemDiv = document.createElement("div");
-        itemDiv.className = "project-tree-item";
+        itemDiv.className = "file-tree-project";
 
         const title = document.createElement("div");
-        title.className = "project-tree-title";
+        title.className = "file-tree-project-title";
         title.textContent = path;
 
-        const treeBox = document.createElement("pre");
-        treeBox.className = "project-tree-code";
+        const treeBox = document.createElement("div");
+        treeBox.className = "file-tree-box";
         treeBox.textContent = "正在加载...";
 
         itemDiv.appendChild(title);
@@ -850,7 +965,7 @@ async function loadProjectTreesOnly(projectPaths) {
 
         try {
             const response = await fetch(
-                `/api/load-project-info?project_path=${encodeURIComponent(path)}`,
+                `/api/project-file-tree?project_path=${encodeURIComponent(path)}`,
                 {
                     method: "GET",
                     cache: "no-store",
@@ -876,13 +991,26 @@ async function loadProjectTreesOnly(projectPaths) {
 
             if (!response.ok || !result.ok) {
                 treeBox.textContent = `⚠ 加载失败：${result.error || result.detail || response.status}`;
-            } else {
-                treeBox.textContent = result.tree || "项目结构为空。";
+                continue;
             }
+
+            treeBox.innerHTML = "";
+
+            if (!Array.isArray(result.tree) || result.tree.length === 0) {
+                const empty = document.createElement("div");
+                empty.className = "file-tree-empty";
+                empty.textContent = "没有可勾选的文本代码文件。";
+                treeBox.appendChild(empty);
+                continue;
+            }
+
+            treeBox.appendChild(renderFileTreeNodes(result.tree, path));
         } catch (error) {
             treeBox.textContent = `⚠ 加载失败：${error.message}`;
         }
     }
+
+    updateSelectedFilesSummary();
 }
 
 async function loadProject() {
@@ -1020,8 +1148,10 @@ async function sendModifyRequest() {
     updateSendButton();
 
     openSuggestionPanel();
-    document.getElementById("suggestionStatus").textContent = "正在生成修改建议...";
     document.getElementById("suggestionContent").innerHTML = "";
+    document.getElementById("suggestionStatus").textContent =
+        "正在读取项目文件并请求模型生成修改建议，项目较大时可能需要较长时间...";
+    openSuggestionPanel();
 
     addMessage("user", message);
     document.getElementById("messageInput").value = "";

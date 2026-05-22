@@ -1,4 +1,4 @@
-from openai import OpenAI
+from openai import OpenAI, APIError, APIConnectionError, RateLimitError, BadRequestError
 
 from config import (
     OPENROUTER_API_KEY,
@@ -13,6 +13,20 @@ client = OpenAI(
     api_key=OPENROUTER_API_KEY,
 )
 
+def format_openrouter_error(exc: Exception) -> str:
+    if isinstance(exc, RateLimitError):
+        return f"OpenRouter 速率限制或上游模型繁忙：{exc}"
+
+    if isinstance(exc, BadRequestError):
+        return f"OpenRouter 请求参数错误，可能是当前模型不支持此类请求：{exc}"
+
+    if isinstance(exc, APIConnectionError):
+        return f"无法连接 OpenRouter，请检查网络、代理或 OpenRouter 状态：{exc}"
+
+    if isinstance(exc, APIError):
+        return f"OpenRouter API 错误：{exc}"
+
+    return f"模型调用失败：{exc}"
 
 def ask_code_assistant(
     system_prompt: str,
@@ -85,15 +99,18 @@ def ask_ai_with_messages(
 
     selected_model = normalize_model_id(model)
 
-    response = client.chat.completions.create(
-        model=selected_model,
-        messages=safe_messages,
-        extra_headers={
-            "HTTP-Referer": APP_URL,
-            "X-OpenRouter-Title": APP_NAME,
-        },
-        temperature=0.2,
-    )
+    try:
+        response = client.chat.completions.create(
+            model=selected_model,
+            messages=safe_messages,
+            extra_headers={
+                "HTTP-Referer": APP_URL,
+                "X-OpenRouter-Title": APP_NAME,
+            },
+            temperature=0.2,
+        )
+    except Exception as exc:
+        raise RuntimeError(format_openrouter_error(exc)) from exc
 
     message = response.choices[0].message
 
