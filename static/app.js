@@ -1,13 +1,11 @@
 let history = [];
-let modifyMode = false;                 // true: 修改建议模式；false: 普通聊天模式
-let suggestionMap = {};                 // key: history index, value: { suggestions, checks }
+let modifyMode = false;                 // true: 生成修改建议；false: 不用修改建议
 
 let isSending = false;
 
 let currentConversationId = null;
 let conversations = [];
 let pendingRenameConversationId = null;
-let currentSuggestionIndex = -1;
 let selectedFileSet = new Set();
 
 let currentModel = "";
@@ -467,9 +465,7 @@ function renderHistory() {
     const container = document.getElementById("chatMessages");
     container.innerHTML = "";
 
-    suggestionMap = {};
-
-    history.forEach((item, index) => {
+    history.forEach((item) => {
         const hasSuggestions =
             item.has_suggestions ||
             (
@@ -481,18 +477,6 @@ function renderHistory() {
 
         if (item.role === "assistant" && hasSuggestions) {
             displayContent = displayContent || "已生成修改建议，请在右侧面板查看。";
-            suggestionMap[index] = {
-                suggestions:
-                    item.metadata && Array.isArray(item.metadata.suggestions)
-                        ? item.metadata.suggestions
-                        : [],
-                checks:
-                    item.metadata && Array.isArray(item.metadata.suggestion_checks)
-                        ? item.metadata.suggestion_checks
-                        : Array.isArray(item.suggestion_checks)
-                            ? item.suggestion_checks
-                            : [],
-            };
         }
 
         addMessage(item.role, displayContent, item);
@@ -590,6 +574,7 @@ function renderConversationList() {
             `消息数: ${conv.history_length || 0}`,
             `标题类型: ${conv.manual_title ? "手动标题" : "自动标题"}`,
             `更新时间: ${conv.updated_at || ""}`,
+            "双击标题可重命名",
         ].join("\n");
 
         item.appendChild(title);
@@ -645,6 +630,31 @@ async function handleConversationListClick(event) {
     await switchConversation(conversationId);
 }
 
+async function handleConversationListDoubleClick(event) {
+    const titleElement = event.target.closest(".conv-title");
+
+    if (!titleElement) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const conversationId = titleElement.dataset.conversationId;
+
+    if (!conversationId) {
+        return;
+    }
+
+    const conv = conversations.find(item => item.id === conversationId);
+    const oldTitle =
+        conv?.title ||
+        getProjectNameFromPath(conv?.project_path || "") ||
+        conversationId;
+
+    renameConversation(conversationId, oldTitle);
+}
+
 async function deleteConversation(conversationId) {
     if (!conversationId) {
         return;
@@ -668,8 +678,6 @@ async function deleteConversation(conversationId) {
     if (currentConversationId === conversationId) {
         currentConversationId = null;
         history = [];
-        suggestionMap = {};
-        currentSuggestionIndex = -1;
 
         document.getElementById("chatMessages").innerHTML = "";
         document.getElementById("projectTreeContainer").textContent = "尚未加载项目";
@@ -1516,11 +1524,11 @@ function toggleModifyMode() {
     }
 
     if (modifyMode) {
-        btn.textContent = "修改建议模式（开）";
+        btn.textContent = "生成修改建议";
         btn.classList.remove("off");
         btn.classList.add("on");
     } else {
-        btn.textContent = "普通聊天模式";
+        btn.textContent = "不用修改建议";
         btn.classList.remove("on");
         btn.classList.add("off");
     }
@@ -1549,8 +1557,6 @@ async function clearChat() {
     }
 
     history = [];
-    suggestionMap = {};
-    currentSuggestionIndex = -1;
 
     document.getElementById("chatMessages").innerHTML = "";
     document.getElementById("suggestionContent").innerHTML = "";
@@ -1633,6 +1639,7 @@ function bindEvents() {
 
     if (conversationList) {
         conversationList.addEventListener("click", handleConversationListClick);
+        conversationList.addEventListener("dblclick", handleConversationListDoubleClick);
     }
 
     document.getElementById("messageInput").addEventListener("keydown", (event) => {
@@ -1649,7 +1656,7 @@ async function loadInitialState() {
 
     if (modeBtn) {
         modeBtn.classList.add("off");
-        modeBtn.textContent = "普通聊天模式";
+        modeBtn.textContent = "不用修改建议";
     }
 
     await loadModelOptions();

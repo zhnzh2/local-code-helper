@@ -11,7 +11,7 @@ body {
 
 .app {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     height: 100vh;
     position: relative;
 }
@@ -54,10 +54,11 @@ body {
 }
 
 .message-name {
-    font-weight: 600;
+    font-weight: 700;
     font-size: 0.85em;
     margin-bottom: 4px;
     padding-left: 4px;
+    color: #111827;
 }
 
 .message {
@@ -245,37 +246,6 @@ textarea {
     line-height: 1.5;
 }
 
-.project-tree-item {
-    margin-bottom: 12px;
-    padding: 10px;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-}
-
-.project-tree-item:last-child {
-    margin-bottom: 0;
-}
-
-.project-tree-title {
-    margin-bottom: 8px;
-    font-weight: 700;
-    color: #1f2937;
-    overflow-wrap: anywhere;
-}
-
-.project-tree-code {
-    margin: 0;
-    padding: 10px;
-    background: #f3f4f6;
-    border-radius: 8px;
-    color: #111827;
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 12px;
-    white-space: pre;
-    overflow-x: auto;
-}
-
 .project-tree-empty {
     padding: 12px;
     border-radius: 8px;
@@ -283,9 +253,6 @@ textarea {
     color: #1d4ed8;
     font-weight: 600;
 }
-
-/* 可折叠写入面板 */
-
 
 /* 修改建议面板 */
 .suggestion-panel {
@@ -368,25 +335,11 @@ textarea {
     resize: vertical;
 }
 
-.suggestion-raw {
-    white-space: pre-wrap;
-    font-family: Consolas, "Courier New", monospace;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-
-
 .message-header {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
-}
-
-.message-name {
-    font-weight: 700;
-    color: #111827;
 }
 
 .message-body {
@@ -586,13 +539,6 @@ textarea {
     display: flex;
     flex-direction: column;
     min-width: 0;
-}
-
-/* 避免旧 .app flex-direction: column 影响多对话布局 */
-.app {
-    display: flex;
-    flex-direction: row;
-    height: 100vh;
 }
 
 .conv-empty {

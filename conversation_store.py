@@ -1,5 +1,4 @@
 import json
-import hashlib
 import uuid
 from pathlib import Path
 from datetime import datetime
@@ -316,55 +315,3 @@ def clear_conversation_by_id(conversation_id: str) -> dict | None:
     return save_conversation_by_id(conversation_id, [])
 
 
-# ============================================================
-# 旧版兼容：按项目路径保存单个历史
-# ============================================================
-
-def get_project_conversation_path(project_root: Path) -> Path:
-    project_key = str(project_root.resolve())
-    digest = hashlib.sha256(project_key.encode("utf-8")).hexdigest()[:16]
-
-    return CONVERSATION_DIR / f"legacy_{digest}.json"
-
-
-def load_conversation(project_root: Path) -> list[dict]:
-    path = get_project_conversation_path(project_root)
-
-    if not path.exists():
-        return []
-
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
-
-    history = data.get("history", [])
-
-    if not isinstance(history, list):
-        return []
-
-    return _safe_history(history)
-
-
-def save_conversation(project_root: Path, history: list[dict]) -> Path:
-    path = get_project_conversation_path(project_root)
-
-    payload = {
-        "project_path": str(project_root.resolve()),
-        "updated_at": _now(),
-        "history": _safe_history(history),
-    }
-
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-    return path
-
-
-def clear_conversation(project_root: Path) -> None:
-    path = get_project_conversation_path(project_root)
-
-    if path.exists():
-        path.unlink()

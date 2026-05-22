@@ -18,19 +18,16 @@ from config import (
 from prompts import (
     SYSTEM_PROMPT,
     CHAT_PROMPT_TEMPLATE,
-    WRITE_FILE_PROMPT_TEMPLATE,
     MODIFY_SUGGESTIONS_PROMPT_TEMPLATE,
 )
 from project_reader import (
     build_project_tree,
     collect_file_context,
     collect_all_project_files,
-    read_text_file,
     build_project_file_tree,
 )
-from ai_client import ask_code_assistant, ask_ai_with_messages
+from ai_client import ask_ai_with_messages
 from writer import (
-    write_file_with_backup,
     replace_block_safely,
     insert_after_block_safely,
     delete_block_safely,
@@ -46,9 +43,6 @@ from conversation_store import (
     load_conversation_by_id,
     save_conversation_by_id,
     clear_conversation_by_id,
-    load_conversation,
-    save_conversation,
-    clear_conversation,
 )
 from suggestion_checker import check_suggestion
 
@@ -86,41 +80,6 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 # Request Models
 # ============================================================
 
-class LoadProjectRequest(BaseModel):
-    project_path: str | None = None
-    project_paths: list[str] = []
-    files: list[str] = []
-
-class LegacyConversationRequest(BaseModel):
-    project_path: str
-
-
-class LegacyChatRequest(BaseModel):
-    project_path: str
-    files: list[str]
-    message: str
-    history: list[dict] = []
-
-
-class LegacyModifySuggestionsRequest(BaseModel):
-    project_path: str
-    files: list[str]
-    message: str
-    history: list[dict] = []
-
-
-class WritePreviewRequest(BaseModel):
-    project_path: str
-    target_file: str
-    files: list[str]
-    message: str
-
-
-class WriteFileRequest(BaseModel):
-    project_path: str
-    target_file: str
-    content: str
-
 class CreateConversationRequest(BaseModel):
     project_path: str | None = None
     project_paths: list[str] = []
@@ -138,11 +97,6 @@ class UpdateConversationRequest(BaseModel):
     files: list[str] | None = None
     title: str | None = None
     model: str | None = None
-
-class SaveHistoryRequest(BaseModel):
-    conversation_id: str
-    history: list[dict] = []
-
 
 class ChatRequest(BaseModel):
     conversation_id: str
@@ -312,13 +266,10 @@ def parse_suggestions_from_model_output(text: str) -> list[dict]:
 
     return []
 
-def build_file_context(project_root: Path, files: list[str]) -> str:
-    if files:
-        return collect_file_context(project_root, files)
-
-    return collect_all_project_files(project_root)
-
-def build_conversation_project_context(conversation: dict) -> tuple[str, str, Path | None]:
+def build_conversation_project_context(
+    conversation: dict,
+    include_all_files_when_unspecified: bool = False,
+) -> tuple[str, str, Path | None]:
     """
     根据对话中的 project_paths 构造项目结构和文件上下文。
 
@@ -354,8 +305,14 @@ def build_conversation_project_context(conversation: dict) -> tuple[str, str, Pa
 
         if files:
             file_context = collect_file_context(project_root, files)
-        else:
+        elif include_all_files_when_unspecified:
             file_context = collect_all_project_files(project_root)
+        else:
+            file_context = (
+                "[用户没有指定重点文件。本轮普通聊天只提供项目结构，"
+                "不自动读取整个项目文件内容。若需要分析具体代码，请在项目设置中勾选重点阅读文件，"
+                "或切换到修改建议模式。]"
+            )
 
         file_context_blocks.append(
             f"【项目：{project_root} 的文件内容】\n"
@@ -502,6 +459,17 @@ def health():
         "index_exists": (TEMPLATES_DIR / "index.html").exists(),
     }
 
+
+@app.on_event("startup")
+def startup_check():
+    validate_config()
+    print("Local Code Helper startup complete.")
+
+
+@app.on_event("shutdown")
+def shutdown_notice():
+    print("Local Code Helper has been shut down.")
+
 @app.get("/api/models")
 def api_models():
     return {
@@ -514,76 +482,6 @@ def api_models():
 # ============================================================
 # Project Info
 # ============================================================
-
-@app.post("/api/load-project")
-def load_project(req: LoadProjectRequest):
-    try:
-        raw_paths = getattr(req, "project_paths", None) or []
-
-        if not raw_paths and getattr(req, "project_path", None):
-            raw_paths = [req.project_path]
-
-        raw_paths = [
-            path
-            for path in raw_paths
-            if isinstance(path, str) and path.strip()
-        ]
-
-        if not raw_paths:
-            return {
-                "ok": True,
-                "tree": "当前对话未关联项目路径，可作为普通 AI 对话使用。",
-                "file_context": "",
-            }
-
-        tree_blocks: list[str] = []
-        context_blocks: list[str] = []
-
-        for raw_path in raw_paths:
-            project_root = resolve_project_root(raw_path)
-            tree_blocks.append(
-                f"【项目：{project_root}】\n"
-                f"{build_project_tree(project_root)}"
-            )
-            context_blocks.append(
-                f"【项目：{project_root} 的文件内容】\n"
-                f"{build_file_context(project_root, req.files)}"
-            )
-
-        return {
-            "ok": True,
-            "tree": "\n\n".join(tree_blocks),
-            "file_context": "\n\n".join(context_blocks),
-        }
-    except Exception as e:
-        return {
-            "ok": False,
-            "error": str(e),
-        }
-
-@app.get("/api/load-project-info")
-def load_project_info(project_path: str = ""):
-    if not project_path:
-        return {
-            "ok": True,
-            "project_path": "",
-            "tree": "",
-        }
-
-    try:
-        project_root = resolve_project_root(project_path)
-        tree = build_project_tree(project_root)
-
-        return {
-            "ok": True,
-            "project_path": str(project_root),
-            "tree": tree,
-        }
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
 
 @app.get("/api/project-file-tree")
 def api_project_file_tree(project_path: str = ""):
@@ -741,31 +639,6 @@ def api_delete_conversation(req: ConversationIdRequest):
         }
 
 
-@app.post("/api/conversations/save-history")
-def api_save_history(req: SaveHistoryRequest):
-    try:
-        conversation = save_conversation_by_id(
-            conversation_id=req.conversation_id,
-            history=req.history,
-        )
-
-        if conversation is None:
-            return {
-                "ok": False,
-                "error": "对话不存在",
-            }
-
-        return {
-            "ok": True,
-            "conversation": conversation,
-        }
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
 @app.post("/api/conversations/clear")
 def api_clear_conversation(req: ConversationIdRequest):
     try:
@@ -803,7 +676,10 @@ def chat_by_conversation(req: ChatRequest):
                 "error": "对话不存在",
             }
 
-        project_tree, file_context, _ = build_conversation_project_context(conversation)
+        project_tree, file_context, _ = build_conversation_project_context(
+            conversation,
+            include_all_files_when_unspecified=False,
+        )
         history = load_conversation_by_id(req.conversation_id)
 
         context_prompt = CHAT_PROMPT_TEMPLATE.format(
@@ -874,7 +750,10 @@ def modify_suggestions_by_conversation(req: ModifySuggestionsRequest):
                 "error": "对话不存在",
             }
 
-        project_tree, file_context, project_root = build_conversation_project_context(conversation)
+        project_tree, file_context, project_root = build_conversation_project_context(
+            conversation,
+            include_all_files_when_unspecified=True,
+        )
         history = load_conversation_by_id(req.conversation_id)
 
         if project_root is None:
@@ -960,170 +839,7 @@ def modify_suggestions_by_conversation(req: ModifySuggestionsRequest):
         }
     
 # ============================================================
-# Legacy APIs kept for current frontend compatibility
-# ============================================================
-
-@app.post("/api/chat")
-def chat(req: LegacyChatRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        project_tree = build_project_tree(project_root)
-        file_context = build_file_context(project_root, req.files)
-
-        user_prompt = CHAT_PROMPT_TEMPLATE.format(
-            project_tree=project_tree,
-            file_context=file_context,
-            chat_history=format_history(req.history),
-            user_task=req.message,
-        )
-
-        answer = ask_code_assistant(
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-        )
-
-        new_history = list(req.history)
-        new_history.append({
-            "id": str(uuid.uuid4()),
-            "role": "user",
-            "content": req.message,
-        })
-        new_history.append({
-            "id": str(uuid.uuid4()),
-            "role": "assistant",
-            "content": answer,
-        })
-
-        conversation_path = save_conversation(project_root, new_history)
-
-        return {
-            "ok": True,
-            "answer": answer,
-            "history": new_history,
-            "conversation_path": str(conversation_path),
-        }
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-@app.post("/api/modify-suggestions")
-def modify_suggestions(req: LegacyModifySuggestionsRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        project_tree = build_project_tree(project_root)
-        file_context = build_file_context(project_root, req.files)
-
-        user_prompt = MODIFY_SUGGESTIONS_PROMPT_TEMPLATE.format(
-            project_tree=project_tree,
-            file_context=file_context,
-            chat_history=format_history(req.history),
-            user_task=req.message,
-        )
-
-        print("\n========== MODIFY SUGGESTIONS PROMPT ==========")
-        print(user_prompt)
-        print("========== END MODIFY SUGGESTIONS PROMPT ==========\n")
-
-        answer = ask_code_assistant(
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-        )
-
-        print("\n========== MODIFY SUGGESTIONS RAW OUTPUT ==========")
-        print(answer)
-        print("========== END MODIFY SUGGESTIONS RAW OUTPUT ==========\n")
-
-        suggestions, suggestion_checks = build_suggestion_payload(project_root, answer)
-        suggestion_id = str(uuid.uuid4())
-
-        # 从模型原始输出中提取简短文字回复
-        summary_text = build_modify_summary(answer, suggestions)
-
-        assistant_message = {
-            "id": str(uuid.uuid4()),
-            "role": "assistant",
-            "content": summary_text,
-            "has_suggestions": True,
-            "suggestion_id": suggestion_id,
-            "metadata": {
-                "suggestions": suggestions,
-                "suggestion_checks": suggestion_checks,
-                "raw_answer": answer,
-            },
-            "suggestion_checks": suggestion_checks,
-            "suggestion_prompt": user_prompt,
-            "suggestion_raw": answer,
-        }
-
-        new_history = list(req.history)
-        new_history.append({
-            "id": str(uuid.uuid4()),
-            "role": "user",
-            "content": req.message,
-        })
-        new_history.append(assistant_message)
-
-        conversation_path = save_conversation(project_root, new_history)
-
-        return {
-            "ok": True,
-            "answer": assistant_message["content"],
-            "history": new_history,
-            "suggestion_id": suggestion_id,
-            "suggestions": suggestions,
-            "suggestion_checks": suggestion_checks,
-            "suggestion_raw": answer,
-            "conversation_path": str(conversation_path),
-        }
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-@app.post("/api/load-conversation")
-def load_project_conversation(req: LegacyConversationRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        history = load_conversation(project_root)
-
-        return {
-            "ok": True,
-            "history": history,
-        }
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-@app.post("/api/clear-conversation")
-def clear_project_conversation(req: LegacyConversationRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        clear_conversation(project_root)
-
-        return {
-            "ok": True,
-        }
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-# ============================================================
-# Apply / Write APIs
+# Apply APIs
 # ============================================================
 
 @app.post("/api/apply-modification")
@@ -1211,70 +927,6 @@ def apply_modification(req: ApplyModificationRequest):
             }
 
         raise ValueError(f"不支持的操作类型：{req.action}")
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-@app.post("/api/write-file-preview")
-def write_file_preview(req: WritePreviewRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        project_tree = build_project_tree(project_root)
-
-        target_path = ensure_inside_project(project_root, req.target_file)
-        current_file_content = read_text_file(target_path)
-
-        related_files = [
-            file
-            for file in req.files
-            if file != req.target_file
-        ]
-
-        file_context = build_file_context(project_root, related_files)
-
-        user_prompt = WRITE_FILE_PROMPT_TEMPLATE.format(
-            project_tree=project_tree,
-            target_file=req.target_file,
-            current_file_content=current_file_content,
-            file_context=file_context,
-            user_task=req.message,
-        )
-
-        new_content = ask_code_assistant(
-            system_prompt=SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-        )
-
-        return {
-            "ok": True,
-            "target_file": req.target_file,
-            "content": new_content,
-        }
-
-    except Exception as exc:
-        return {
-            "ok": False,
-            "error": str(exc),
-        }
-
-
-@app.post("/api/write-file")
-def write_file(req: WriteFileRequest):
-    try:
-        project_root = resolve_project_root(req.project_path)
-        target_path = ensure_inside_project(project_root, req.target_file)
-
-        backup_path = write_file_with_backup(target_path, req.content)
-
-        return {
-            "ok": True,
-            "target_file": req.target_file,
-            "backup_path": str(backup_path) if backup_path else None,
-        }
 
     except Exception as exc:
         return {

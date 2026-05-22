@@ -35,11 +35,6 @@ def normalize_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def ensure_trailing_newline(text: str) -> str:
-    if text and not text.endswith("\n"):
-        return text + "\n"
-    return text
-
 def find_unique_block_by_text(file_text: str, expected_text: str) -> tuple[int, int]:
     file_text = normalize_newlines(file_text)
     expected_text = normalize_newlines(expected_text)
@@ -158,14 +153,6 @@ def insert_after_block_safely(file_path: Path, anchor_code: str, new_code: str) 
 
     file_path.write_text(new_file_text, encoding="utf-8")
     return backup_path
-
-
-
-
-
-
-
-
 
 
 

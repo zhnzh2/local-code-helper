@@ -2,7 +2,6 @@ from openai import OpenAI, APIError, APIConnectionError, RateLimitError, BadRequ
 
 from config import (
     OPENROUTER_API_KEY,
-    OPENROUTER_MODEL,
     APP_NAME,
     APP_URL,
     normalize_model_id,
@@ -27,39 +26,6 @@ def format_openrouter_error(exc: Exception) -> str:
         return f"OpenRouter API 错误：{exc}"
 
     return f"模型调用失败：{exc}"
-
-def ask_code_assistant(
-    system_prompt: str,
-    user_prompt: str,
-    model: str | None = None,
-) -> str:
-    selected_model = normalize_model_id(model)
-
-    response = client.chat.completions.create(
-        model=selected_model,
-        messages=[
-            {
-                "role": "system",
-                "content": system_prompt,
-            },
-            {
-                "role": "user",
-                "content": user_prompt,
-            },
-        ],
-        extra_headers={
-            "HTTP-Referer": APP_URL,
-            "X-OpenRouter-Title": APP_NAME,
-        },
-        temperature=0.2,
-    )
-
-    message = response.choices[0].message
-
-    if message.content is None:
-        return "[模型没有返回文本内容]"
-
-    return message.content
 
 def ask_ai_with_messages(
     system_prompt: str,
