@@ -118,7 +118,7 @@ MODIFY_SUGGESTIONS_PROMPT_TEMPLATE = """
 
 请先输出一段简短的文字回复，概括你将要进行的修改。
 
-然后严格输出一个 JSON 数组，不要输出 Markdown，不要输出代码块标记。
+然后严格输出一个 JSON 数组。不要使用 Markdown，不要使用 ```json，不要使用 ```，不要把 JSON 放进代码块。
 
 每条建议必须是一个 JSON 对象。
 
@@ -195,5 +195,7 @@ MODIFY_SUGGESTIONS_PROMPT_TEMPLATE = """
 - expected_old_code 和 anchor_code 必须来自你看到的文件内容。
 - 如果无法确定修改位置，不要输出可应用修改。
 - JSON 字符串中的换行必须使用 \\n。
-- 输出必须可以被 JSON.parse 直接解析。
+- JSON 数组本身必须可以被 JSON.parse 直接解析。
+- 简短文字回复只能放在 JSON 数组之前或之后，不能插入 JSON 数组内部。
+- 不要在 JSON 字符串之外输出任何多余的代码块围栏。
 """

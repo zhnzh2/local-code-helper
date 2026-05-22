@@ -178,13 +178,21 @@ def check_suggestion(project_root: Path, suggestion: dict) -> dict:
             file_path=file_path,
             start_line=suggestion.get("start_line"),
             end_line=suggestion.get("end_line"),
-            expected_old_code=suggestion.get("expected_old_code"),
+            expected_old_code=(
+                suggestion.get("expected_old_code")
+                if suggestion.get("expected_old_code") is not None
+                else suggestion.get("original_code")
+            ),
         )
 
     if action == "insert_after_line":
         return check_insert(
             file_path=file_path,
-            anchor_code=suggestion.get("anchor_code"),
+            anchor_code=(
+                suggestion.get("anchor_code")
+                if suggestion.get("anchor_code") is not None
+                else suggestion.get("original_code")
+            ),
         )
 
     if action in {"create_file", "create_folder"}:

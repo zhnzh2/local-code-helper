@@ -244,28 +244,64 @@ def format_history(history: list[dict], max_items: int = 8) -> str:
 
     return "\n\n".join(blocks)
 
-
 def parse_suggestions_from_model_output(text: str) -> list[dict]:
+    """
+    尽量从模型输出中解析 JSON 修改建议数组。
+
+    支持：
+    1. 纯 JSON 数组
+    2. 前面带简短说明，后面跟 JSON 数组
+    3. Markdown 代码块中的 ```json [...] ```
+    """
+    raw = text.strip()
+
+    # 情况 1：纯 JSON
     try:
-        data = json.loads(text)
+        data = json.loads(raw)
         if isinstance(data, list):
-            return data
+            return [item for item in data if isinstance(item, dict)]
     except Exception:
         pass
 
-    start = text.find("[")
-    end = text.rfind("]")
+    # 情况 2：去掉常见 Markdown 代码块围栏
+    cleaned = (
+        raw
+        .replace("```json", "```")
+        .replace("```JSON", "```")
+        .replace("```javascript", "```")
+    )
+
+    if "```" in cleaned:
+        parts = cleaned.split("```")
+
+        for part in parts:
+            candidate = part.strip()
+
+            if not candidate.startswith("["):
+                continue
+
+            try:
+                data = json.loads(candidate)
+                if isinstance(data, list):
+                    return [item for item in data if isinstance(item, dict)]
+            except Exception:
+                continue
+
+    # 情况 3：从第一个 [ 到最后一个 ] 截取
+    start = raw.find("[")
+    end = raw.rfind("]")
 
     if start != -1 and end != -1 and end > start:
+        candidate = raw[start:end + 1]
+
         try:
-            data = json.loads(text[start:end + 1])
+            data = json.loads(candidate)
             if isinstance(data, list):
-                return data
+                return [item for item in data if isinstance(item, dict)]
         except Exception:
             pass
 
     return []
-
 
 def build_file_context(project_root: Path, files: list[str]) -> str:
     if files:
@@ -363,22 +399,43 @@ def build_recent_chat_messages(history: list[dict], max_messages: int = 20) -> l
 
     return messages[-max_messages:]
 
-def build_suggestion_payload(project_root: Path, raw_answer: str) -> tuple[list[dict], list[dict]]:
-    suggestions = parse_suggestions_from_model_output(raw_answer)
+def normalize_suggestion_fields(suggestion: dict) -> dict:
+    """
+    统一模型返回字段，降低模型偶尔漏字段导致的前后端不一致。
+    """
+    item = dict(suggestion)
 
-    checked_suggestions: list[dict] = []
-    suggestion_checks: list[dict] = []
+    if item.get("expected_old_code") is None and item.get("original_code") is not None:
+        item["expected_old_code"] = item.get("original_code")
 
-    for raw_suggestion in suggestions:
-        suggestion = dict(raw_suggestion)
-        check_result = check_suggestion(project_root, suggestion)
-        suggestion["check"] = check_result
+    if item.get("anchor_code") is None and item.get("original_code") is not None:
+        item["anchor_code"] = item.get("original_code")
 
-        checked_suggestions.append(suggestion)
-        suggestion_checks.append(check_result)
+    if item.get("code") is None and item.get("new_code") is not None:
+        item["code"] = item.get("new_code")
 
-    return checked_suggestions, suggestion_checks
+    if item.get("new_code") is None and item.get("code") is not None:
+        item["new_code"] = item.get("code")
 
+    if item.get("description") is None:
+        action = item.get("action") or "未知操作"
+        file = item.get("file") or "未知文件"
+        item["description"] = f"{action}: {file}"
+
+    return item
+
+
+def build_suggestion_payload(project_root: Path, answer: str) -> tuple[list[dict], list[dict]]:
+    raw_suggestions = parse_suggestions_from_model_output(answer)
+    suggestions = [normalize_suggestion_fields(item) for item in raw_suggestions]
+    checks = []
+
+    for suggestion in suggestions:
+        check = check_suggestion(project_root, suggestion)
+        suggestion["check"] = check
+        checks.append(check)
+
+    return suggestions, checks
 
 # ============================================================
 # Startup / Page
@@ -827,10 +884,9 @@ def modify_suggestions_by_conversation(req: ModifySuggestionsRequest):
             "ok": True,
             "answer": assistant_message["content"],
             "history": new_history,
-            "suggestion_id": suggestion_id,
             "suggestions": suggestions,
             "suggestion_checks": suggestion_checks,
-            "suggestion_raw": answer,
+            "raw_answer": answer,
         }
 
     except Exception as exc:
@@ -1025,16 +1081,21 @@ def apply_modification(req: ApplyModificationRequest):
             project_path=req.project_path,
         )
 
-        if not req.file:
-            raise ValueError("缺少文件路径")
+        if not req.file or not req.file.strip():
+            raise ValueError("缺少 file 字段，无法确定要修改的文件或文件夹。")
 
-        target_path = ensure_inside_project(project_root, req.file)
+        file_value = req.file.strip()
+
+        if file_value in {".", "/", "\\"}:
+            raise ValueError("file 字段不能指向项目根目录。")
+
+        target_path = ensure_inside_project(project_root, file_value)
 
         if req.action == "create_folder":
             create_folder(target_path)
             return {
                 "ok": True,
-                "message": f"已创建文件夹：{req.file}",
+                "message": f"已创建文件夹：{file_value}",
             }
 
         if req.action == "replace_lines":
@@ -1049,7 +1110,7 @@ def apply_modification(req: ApplyModificationRequest):
 
             return {
                 "ok": True,
-                "message": f"已安全替换：{req.file}",
+                "message": f"已安全替换：{file_value}",
                 "backup_path": str(backup) if backup else None,
             }
 
@@ -1065,7 +1126,7 @@ def apply_modification(req: ApplyModificationRequest):
 
             return {
                 "ok": True,
-                "message": f"已安全插入：{req.file}",
+                "message": f"已安全插入：{file_value}",
                 "backup_path": str(backup) if backup else None,
             }
 
@@ -1080,7 +1141,7 @@ def apply_modification(req: ApplyModificationRequest):
 
             return {
                 "ok": True,
-                "message": f"已安全删除：{req.file}",
+                "message": f"已安全删除：{file_value}",
                 "backup_path": str(backup) if backup else None,
             }
 
@@ -1092,7 +1153,7 @@ def apply_modification(req: ApplyModificationRequest):
 
             return {
                 "ok": True,
-                "message": f"已创建/更新文件：{req.file}",
+                "message": f"已创建/更新文件：{file_value}",
                 "backup_path": str(backup) if backup else None,
             }
 

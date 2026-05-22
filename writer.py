@@ -40,41 +40,49 @@ def ensure_trailing_newline(text: str) -> str:
         return text + "\n"
     return text
 
-
 def find_unique_block_by_text(file_text: str, expected_text: str) -> tuple[int, int]:
-    """
-    在完整文件中扫描 expected_text。
-    返回 0-based 的字符区间 [start, end)。
-    如果找不到或不唯一，抛出异常。
-    """
     file_text = normalize_newlines(file_text)
     expected_text = normalize_newlines(expected_text)
 
     if not expected_text.strip():
-        raise ValueError("expected_old_code / anchor_code 为空，拒绝自动修改")
+        raise ValueError("用于定位的代码块为空，无法安全修改。")
 
     matches: list[int] = []
     start = 0
 
     while True:
         index = file_text.find(expected_text, start)
+
         if index == -1:
             break
+
         matches.append(index)
         start = index + 1
 
-    if not matches:
-        raise ValueError("完整扫描文件后，没有找到 expected_old_code / anchor_code，拒绝修改")
+    if len(matches) == 0:
+        compact_file = "".join(file_text.split())
+        compact_expected = "".join(expected_text.split())
+
+        if compact_expected and compact_expected in compact_file:
+            raise ValueError(
+                "找不到完全一致的 expected_old_code / anchor_code，但忽略空白后能找到相似内容。"
+                "这通常是缩进、空行或换行差异导致的。请重新生成修改建议，或手动调整原代码块。"
+            )
+
+        raise ValueError(
+            "找不到 expected_old_code / anchor_code，无法安全修改。"
+            "可能原因：文件已经被改过，或模型引用了不存在的旧代码。"
+        )
 
     if len(matches) > 1:
         raise ValueError(
-            f"完整扫描文件后，找到 {len(matches)} 处匹配，无法唯一确定修改位置，拒绝修改"
+            f"expected_old_code / anchor_code 在文件中出现 {len(matches)} 次，"
+            "无法唯一定位，已拒绝修改。请让模型提供更长、更唯一的定位代码块。"
         )
 
     start_index = matches[0]
     end_index = start_index + len(expected_text)
     return start_index, end_index
-
 
 def replace_block_safely(file_path: Path, expected_old_code: str, new_code: str) -> Path | None:
     """
@@ -130,17 +138,23 @@ def insert_after_block_safely(file_path: Path, anchor_code: str, new_code: str) 
 
     backup_path = make_backup(file_path)
 
-    insert_text = ensure_trailing_newline(new_code)
+    insert_text = normalize_newlines(new_code).strip("\n")
 
-    if end_index < len(file_text) and file_text[end_index] != "\n":
-        insert_text = "\n" + insert_text
+    before = file_text[:end_index]
+    after = file_text[end_index:]
 
-    new_file_text = (
-        file_text[:end_index]
-        + "\n"
-        + insert_text
-        + file_text[end_index:]
-    )
+    if before and not before.endswith("\n"):
+        before += "\n"
+
+    new_file_text = before + insert_text
+
+    if insert_text and not insert_text.endswith("\n"):
+        new_file_text += "\n"
+
+    if after and not after.startswith("\n"):
+        new_file_text += "\n"
+
+    new_file_text += after
 
     file_path.write_text(new_file_text, encoding="utf-8")
     return backup_path

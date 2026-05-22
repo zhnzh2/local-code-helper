@@ -1,6 +1,5 @@
 .env
-.code_helper_backups/
-.code_helper_data/
+
 __pycache__/
 *.pyc
 
@@ -8,4 +7,4 @@ __pycache__/
 static/.code_helper_backups/
 templates/.code_helper_backups/
 
-.code_helper_data/conversations/
+.code_helper_data/

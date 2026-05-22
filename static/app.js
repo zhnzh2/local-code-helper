@@ -218,8 +218,8 @@ function addMessage(role, content, meta = {}) {
     }
 
     const body = document.createElement("div");
-    body.className = "message " + role;
-    body.textContent = content;
+    body.className = "message " + role + " message-body";
+    body.innerHTML = renderMarkdownText(content);
 
     wrapper.appendChild(header);
     wrapper.appendChild(body);
@@ -230,6 +230,102 @@ function addMessage(role, content, meta = {}) {
     return wrapper;
 }
 
+function escapeHtml(text) {
+    return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+
+function renderInlineMarkdown(text) {
+    let html = escapeHtml(text);
+
+    html = html.replace(
+        /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
+
+    html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+    return html;
+}
+
+
+function renderMarkdownParagraphBlock(block) {
+    const lines = block.split("\n");
+
+    if (lines.every(line => /^-\s+/.test(line.trim()))) {
+        const items = lines
+            .map(line => line.trim().replace(/^-\s+/, ""))
+            .map(item => `<li>${renderInlineMarkdown(item)}</li>`)
+            .join("");
+
+        return `<ul>${items}</ul>`;
+    }
+
+    if (lines.every(line => /^\d+\.\s+/.test(line.trim()))) {
+        const items = lines
+            .map(line => line.trim().replace(/^\d+\.\s+/, ""))
+            .map(item => `<li>${renderInlineMarkdown(item)}</li>`)
+            .join("");
+
+        return `<ol>${items}</ol>`;
+    }
+
+    const headingMatch = block.match(/^(#{1,6})\s+(.+)$/);
+
+    if (headingMatch) {
+        const level = headingMatch[1].length;
+        return `<h${level}>${renderInlineMarkdown(headingMatch[2])}</h${level}>`;
+    }
+
+    return `<p>${lines.map(renderInlineMarkdown).join("<br>")}</p>`;
+}
+
+
+function renderMarkdownText(text) {
+    const raw = String(text ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const parts = raw.split(/```/);
+    const htmlParts = [];
+
+    for (let index = 0; index < parts.length; index += 1) {
+        const part = parts[index];
+
+        if (index % 2 === 1) {
+            const lines = part.replace(/^\n/, "").split("\n");
+
+            let language = "";
+
+            if (lines.length > 0 && /^[A-Za-z0-9_+#.-]+$/.test(lines[0].trim())) {
+                language = lines.shift().trim();
+            }
+
+            const code = lines.join("\n").replace(/\n$/, "");
+
+            htmlParts.push(
+                `<pre><code data-language="${escapeHtml(language)}">${escapeHtml(code)}</code></pre>`
+            );
+
+            continue;
+        }
+
+        const blocks = part
+            .split(/\n{2,}/)
+            .map(block => block.trim())
+            .filter(Boolean);
+
+        htmlParts.push(
+            blocks.map(renderMarkdownParagraphBlock).join("")
+        );
+    }
+
+    return htmlParts.join("");
+}
 
 function renderHistory() {
     const container = document.getElementById("chatMessages");
@@ -358,7 +454,6 @@ function renderConversationList() {
             `消息数: ${conv.history_length || 0}`,
             `标题类型: ${conv.manual_title ? "手动标题" : "自动标题"}`,
             `更新时间: ${conv.updated_at || ""}`,
-            `双击可重命名`,
         ].join("\n");
 
         item.appendChild(title);
@@ -412,31 +507,6 @@ async function handleConversationListClick(event) {
     }
 
     await switchConversation(conversationId);
-}
-
-async function handleConversationListDoubleClick(event) {
-    const titleElement = event.target.closest(".conv-title");
-
-    if (!titleElement) {
-        return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const conversationId = titleElement.dataset.conversationId;
-
-    if (!conversationId) {
-        return;
-    }
-
-    const conv = conversations.find(item => item.id === conversationId);
-    const oldTitle =
-        conv?.title ||
-        getProjectNameFromPath(conv?.project_path || "") ||
-        conversationId;
-
-    renameConversation(conversationId, oldTitle);
 }
 
 async function deleteConversation(conversationId) {
@@ -636,10 +706,19 @@ function showRenameStatus(message, isError = false) {
 
 async function loadProjectTreesOnly(projectPaths) {
     const container = document.getElementById("projectTreeContainer");
-    if (!container) return;
+
+    if (!container) {
+        return;
+    }
 
     if (!projectPaths || projectPaths.length === 0) {
-        container.innerHTML = "未关联任何项目，可作为普通 AI 对话使用。";
+        container.innerHTML = "";
+
+        const empty = document.createElement("div");
+        empty.className = "project-tree-empty";
+        empty.textContent = "未关联任何项目，可作为普通 AI 对话使用。";
+
+        container.appendChild(empty);
         return;
     }
 
@@ -648,21 +727,52 @@ async function loadProjectTreesOnly(projectPaths) {
     for (const path of projectPaths) {
         const itemDiv = document.createElement("div");
         itemDiv.className = "project-tree-item";
+
+        const title = document.createElement("div");
+        title.className = "project-tree-title";
+        title.textContent = path;
+
+        const treeBox = document.createElement("pre");
+        treeBox.className = "project-tree-code";
+        treeBox.textContent = "正在加载...";
+
+        itemDiv.appendChild(title);
+        itemDiv.appendChild(treeBox);
         container.appendChild(itemDiv);
 
         try {
             const response = await fetch(
-                `/api/load-project-info?project_path=${encodeURIComponent(path)}`
+                `/api/load-project-info?project_path=${encodeURIComponent(path)}`,
+                {
+                    method: "GET",
+                    cache: "no-store",
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json",
+                    },
+                }
             );
-            const result = await response.json();
 
-            if (!result.ok) {
-                itemDiv.textContent = `⚠ 加载失败：${result.error}`;
+            const text = await response.text();
+            let result = null;
+
+            try {
+                result = text ? JSON.parse(text) : {};
+            } catch (error) {
+                treeBox.textContent =
+                    `⚠ 加载失败：服务器返回的不是 JSON。\n` +
+                    `HTTP 状态：${response.status}\n` +
+                    text.slice(0, 500);
+                continue;
+            }
+
+            if (!response.ok || !result.ok) {
+                treeBox.textContent = `⚠ 加载失败：${result.error || result.detail || response.status}`;
             } else {
-                itemDiv.textContent = result.tree;
+                treeBox.textContent = result.tree || "项目结构为空。";
             }
         } catch (error) {
-            itemDiv.textContent = `⚠ 加载失败：${error.message}`;
+            treeBox.textContent = `⚠ 加载失败：${error.message}`;
         }
     }
 }
@@ -828,10 +938,22 @@ async function sendModifyRequest() {
 
         renderSuggestions(suggestions, checks);
 
-        document.getElementById("suggestionStatus").textContent =
-            suggestions.length > 0
-                ? `已生成 ${suggestions.length} 条修改建议。`
-                : "模型返回了内容，但没有解析出有效 JSON 修改建议。请查看终端输出。";
+        if (suggestions.length > 0) {
+            document.getElementById("suggestionStatus").textContent =
+                `已生成 ${suggestions.length} 条修改建议。`;
+        } else {
+            document.getElementById("suggestionStatus").textContent =
+                "模型返回了内容，但没有解析出有效 JSON 修改建议。原始回复如下。";
+
+            const container = document.getElementById("suggestionContent");
+            container.innerHTML = "";
+
+            const rawBox = document.createElement("div");
+            rawBox.className = "suggestion-raw";
+            rawBox.innerHTML = renderMarkdownText(result.raw_answer || result.answer || "");
+
+            container.appendChild(rawBox);
+        }
 
         await refreshConversationList();
 
@@ -940,13 +1062,13 @@ function renderSuggestions(suggestions, checks = []) {
                     conversation_id: currentConversationId,
                     project_path: projectPaths.length > 0 ? projectPaths[0] : null,
                     action: sug.action,
-                    file: sug.file || null,
-                    start_line: sug.start_line || null,
-                    end_line: sug.end_line || null,
-                    after_line: sug.after_line || null,
-                    expected_old_code: sug.expected_old_code || null,
-                    anchor_code: sug.anchor_code || null,
-                    code: sug.code || null,
+                    file: sug.file ?? null,
+                    start_line: sug.start_line ?? null,
+                    end_line: sug.end_line ?? null,
+                    after_line: sug.after_line ?? null,
+                    expected_old_code: sug.expected_old_code ?? sug.original_code ?? null,
+                    anchor_code: sug.anchor_code ?? sug.original_code ?? null,
+                    code: sug.code ?? sug.new_code ?? "",
                 });
 
                 if (result.ok) {
@@ -956,6 +1078,8 @@ function renderSuggestions(suggestions, checks = []) {
                     if (result.message) {
                         document.getElementById("suggestionStatus").textContent = result.message;
                     }
+
+                    await loadProjectTreesOnly(getProjectPaths());
                 } else {
                     applyBtn.textContent = "应用失败";
                     applyBtn.style.background = "#dc2626";
@@ -1147,7 +1271,6 @@ function bindEvents() {
 
     if (conversationList) {
         conversationList.addEventListener("click", handleConversationListClick);
-        conversationList.addEventListener("dblclick", handleConversationListDoubleClick);
     }
 
     document.getElementById("messageInput").addEventListener("keydown", (event) => {
