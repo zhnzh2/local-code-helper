@@ -1,0 +1,11 @@
+.env
+.code_helper_backups/
+.code_helper_data/
+__pycache__/
+*.pyc
+
+.code_helper_backups/
+static/.code_helper_backups/
+templates/.code_helper_backups/
+
+.code_helper_data/conversations/

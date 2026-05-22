@@ -1,0 +1,91 @@
+from openai import OpenAI
+
+from config import (
+    OPENROUTER_API_KEY,
+    OPENROUTER_MODEL,
+    APP_NAME,
+    APP_URL,
+)
+
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key=OPENROUTER_API_KEY,
+)
+
+
+def ask_code_assistant(system_prompt: str, user_prompt: str) -> str:
+    response = client.chat.completions.create(
+        model=OPENROUTER_MODEL,
+        messages=[
+            {
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "user",
+                "content": user_prompt,
+            },
+        ],
+        extra_headers={
+            "HTTP-Referer": APP_URL,
+            "X-OpenRouter-Title": APP_NAME,
+        },
+        temperature=0.2,
+    )
+
+    message = response.choices[0].message
+
+    if message.content is None:
+        return "[模型没有返回文本内容]"
+
+    return message.content
+
+def ask_ai_with_messages(system_prompt: str, messages: list[dict]) -> str:
+    """
+    支持多轮上下文的对话调用。
+
+    注意：当前项目使用 OpenRouter，所以这里必须走 chat.completions，
+    不要使用 OpenAI Responses API。
+    """
+    safe_messages: list[dict] = [
+        {
+            "role": "system",
+            "content": system_prompt,
+        }
+    ]
+
+    for item in messages:
+        if not isinstance(item, dict):
+            continue
+
+        role = item.get("role")
+        content = item.get("content")
+
+        if role not in {"user", "assistant"}:
+            continue
+
+        if not isinstance(content, str) or not content.strip():
+            continue
+
+        safe_messages.append({
+            "role": role,
+            "content": content.strip(),
+        })
+
+    response = client.chat.completions.create(
+        model=OPENROUTER_MODEL,
+        messages=safe_messages,
+        extra_headers={
+            "HTTP-Referer": APP_URL,
+            "X-OpenRouter-Title": APP_NAME,
+        },
+        temperature=0.2,
+    )
+
+    message = response.choices[0].message
+
+    if message.content is None:
+        return "[模型没有返回文本内容]"
+
+    return message.content

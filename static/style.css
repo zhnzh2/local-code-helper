@@ -1,0 +1,669 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f4f5f7;
+    color: #222;
+}
+
+.app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    position: relative;
+}
+
+/* 顶部工具栏 */
+.toolbar {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    background: #ffffff;
+    border-bottom: 1px solid #ddd;
+    gap: 12px;
+}
+
+.toolbar button {
+    margin: 0;
+}
+
+/* 主聊天区 */
+.chat-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 20px;
+    max-width: 1000px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 8px;
+    margin-bottom: 16px;
+}
+
+.message-wrapper {
+    margin-bottom: 16px;
+}
+
+.message-name {
+    font-weight: 600;
+    font-size: 0.85em;
+    margin-bottom: 4px;
+    padding-left: 4px;
+}
+
+.message {
+    padding: 12px;
+    border-radius: 10px;
+    white-space: pre-wrap;
+    line-height: 1.5;
+}
+
+.message.user {
+    background: #dbeafe;
+}
+
+.message.assistant {
+    background: #f3f4f6;
+}
+
+.message.error {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.chat-input-area {
+    border-top: 1px solid #ddd;
+    padding-top: 12px;
+}
+
+#messageInput {
+    width: 100%;
+    height: 120px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 14px;
+    background: #fff;
+    resize: vertical;
+}
+
+.button-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+/* 通用按钮 */
+/* 项目路径行 */
+.project-path-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+    align-items: center;
+}
+
+.project-path-input {
+    flex: 1;
+}
+
+.remove-path-btn {
+    background: #ef4444;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.remove-path-btn:hover {
+    background: #dc2626;
+}
+
+button {
+    padding: 10px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #2563eb;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+button:disabled {
+    background: #9ca3af;
+    cursor: not-allowed;
+}
+
+.secondary-btn {
+    background: #6b7280;
+}
+
+.secondary-btn:hover {
+    background: #4b5563;
+}
+
+.icon-btn {
+    background: transparent;
+    border: none;
+    font-size: 20px;
+    cursor: pointer;
+    color: #6b7280;
+}
+
+.icon-btn:hover {
+    color: #374151;
+}
+
+/* 输入框通用 */
+label {
+    display: block;
+    margin-top: 16px;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+input,
+textarea {
+    width: 100%;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 14px;
+    background: #fff;
+}
+
+textarea {
+    resize: vertical;
+}
+
+/* 模态框 */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.4);
+}
+
+.modal.show {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-content {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 24px;
+    width: 600px;
+    max-height: 80vh;
+    overflow-y: auto;
+    position: relative;
+}
+
+.close {
+    position: absolute;
+    right: 16px;
+    top: 12px;
+    font-size: 28px;
+    font-weight: bold;
+    color: #aaa;
+    cursor: pointer;
+}
+
+.close:hover {
+    color: #000;
+}
+
+#projectTreeContainer {
+    max-height: 400px;
+    overflow: auto;
+    padding: 12px;
+    background: #f9fafb;
+    color: #111827;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    font-family: Consolas, monospace;
+    line-height: 1.5;
+}
+
+.project-tree-item {
+    margin-bottom: 12px;
+    border-bottom: 1px dashed #e5e7eb;
+    padding-bottom: 10px;
+}
+
+.project-tree-item:last-child {
+    border-bottom: none;
+}
+
+/* 可折叠写入面板 */
+
+
+/* 修改建议面板 */
+.suggestion-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 560px;
+    height: 100%;
+    background: #ffffff;
+    border-left: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.1);
+    transform: translateX(0);
+    transition: transform 0.3s ease;
+    z-index: 500;
+}
+
+.suggestion-panel.collapsed {
+    transform: translateX(100%);
+}
+
+.suggestion-status {
+    font-size: 14px;
+    color: #2563eb;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.suggestion-content {
+    flex: 1;
+    overflow: auto;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: #f9fafb;
+    padding: 12px;
+}
+
+.suggestion-raw {
+    white-space: pre-wrap;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+
+
+.suggestion-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.suggestion-desc {
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: #111827;
+}
+
+.suggestion-meta {
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 8px;
+    line-height: 1.5;
+}
+
+.suggestion-code {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #f9fafb;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    white-space: pre;
+    resize: vertical;
+}
+
+.suggestion-raw {
+    white-space: pre-wrap;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+
+
+.message-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.message-name {
+    font-weight: 700;
+    color: #111827;
+}
+
+.message-body {
+    white-space: pre-wrap;
+}
+
+
+
+.suggestion-check {
+    margin: 8px 0;
+    padding: 8px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.suggestion-check.ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.suggestion-check.bad {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.code-title {
+    margin-top: 10px;
+    margin-bottom: 4px;
+    font-weight: 700;
+    font-size: 13px;
+    color: #374151;
+}
+
+.old-code {
+    background: #fff7ed;
+}
+
+.new-code {
+    background: #f0fdf4;
+}
+
+/* 修改建议切换按钮 */
+.modify-toggle {
+    min-width: 160px;
+    font-weight: 600;
+}
+
+.modify-toggle.on {
+    background: #16a34a;
+    color: white;
+    border: none;
+}
+
+.modify-toggle.on:hover {
+    background: #15803d;
+}
+
+.modify-toggle.off {
+    background: #dc2626;
+    color: white;
+    border: none;
+}
+
+.modify-toggle.off:hover {
+    background: #b91c1c;
+}
+
+/* 查看建议按钮 (在消息头中) */
+.view-suggestion-btn {
+    background: #e5e7eb;
+    color: #111;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    padding: 2px 6px;
+    margin-left: 10px;
+    cursor: pointer;
+}
+
+/* ===== 多对话侧边栏 ===== */
+
+.conversation-sidebar {
+    width: 250px;
+    flex: 0 0 250px;
+    background: #ffffff;
+    border-right: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.sidebar-header span {
+    font-weight: 700;
+    font-size: 16px;
+}
+
+.conversation-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+}
+
+.conv-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    transition: background 0.2s;
+}
+
+.conv-item:hover {
+    background: #f3f4f6;
+}
+
+.conv-item.active {
+    background: #dbeafe;
+    font-weight: 600;
+}
+
+.conv-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.main-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* 避免旧 .app flex-direction: column 影响多对话布局 */
+.app {
+    display: flex;
+    flex-direction: row;
+    height: 100vh;
+}
+
+.conv-empty {
+    padding: 10px;
+    color: #6b7280;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ===== 对话重命名按钮修复 ===== */
+
+.conv-button-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    z-index: 2;
+}
+
+.conv-delete-btn {
+    border: none;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 3px 6px;
+    border-radius: 5px;
+    line-height: 1.2;
+    display: inline-block;
+    opacity: 0.75;
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.conv-delete-btn:hover {
+    background: #fecaca;
+    opacity: 1;
+}
+
+.conv-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.conv-title:hover {
+    text-decoration: underline;
+}
+
+.conv-empty {
+    padding: 10px;
+    color: #6b7280;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ===== 重命名按钮强制可点击修复 ===== */
+
+.conv-item {
+    position: relative;
+}
+
+.conv-title {
+    cursor: pointer;
+}
+
+.conv-button-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 5;
+}
+
+.conv-delete-btn {
+    display: inline-block !important;
+    position: relative;
+    z-index: 10;
+    pointer-events: auto;
+    border: none;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 3px 6px;
+    border-radius: 5px;
+    line-height: 1.2;
+    opacity: 0.85;
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.conv-delete-btn:hover {
+    background: #fecaca;
+    opacity: 1;
+}
+
+/* ===== 顶部重命名按钮与弹窗 ===== */
+
+.rename-toolbar-btn {
+    background: #2563eb;
+}
+
+.rename-toolbar-btn:hover {
+    background: #1d4ed8;
+}
+
+.rename-modal-content {
+    width: 460px;
+}
+
+.modal-button-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.rename-confirm-btn {
+    background: #2563eb;
+}
+
+.rename-confirm-btn:hover {
+    background: #1d4ed8;
+}
+
+.rename-status {
+    margin-top: 10px;
+    min-height: 20px;
+    color: #2563eb;
+    font-weight: 600;
+}
+
+.rename-status.error {
+    color: #dc2626;
+}
+
+.global-error-box {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    max-width: 760px;
+    white-space: pre-wrap;
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}

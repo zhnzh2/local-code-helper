@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Local Code Helper</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app">
+        <div id="globalErrorBox" class="global-error-box" style="display: none;"></div>
+        <!-- 对话侧边栏 -->
+        <aside class="conversation-sidebar" id="conversationSidebar">
+            <div class="sidebar-header">
+                <span>对话列表</span>
+                <button id="newConversationBtn" class="icon-btn" title="新建对话">＋</button>
+            </div>
+            <div id="conversationList" class="conversation-list"></div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <div class="main-area">
+            <!-- 顶部工具栏 -->
+            <header class="toolbar">
+                <button id="projectSettingsBtn">⚙ 项目设置</button>
+                <button id="renameConversationBtn" class="secondary-btn rename-toolbar-btn">✎ 重命名对话</button>
+                <button id="clearChatBtn" class="secondary-btn">🗑 清空对话</button>
+            </header>
+
+            <!-- 主聊天区 -->
+            <main class="chat-area">
+                <div id="chatMessages" class="chat-messages"></div>
+
+                <div class="chat-input-area">
+                    <textarea id="messageInput" placeholder="输入你的需求，Ctrl+Enter 发送"></textarea>
+                    <div class="button-row">
+                        <button id="sendBtn">发送</button>
+                        <button id="modifySuggestionBtn" class="modify-toggle off" type="button">普通聊天模式</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- 项目设置模态框 -->
+        <div id="projectModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>项目设置</h2>
+
+                <label>项目路径</label>
+                <div id="projectPathsContainer">
+                    <div class="project-path-row">
+                        <input type="text" class="project-path-input" placeholder="例如 /home/user/my-project">
+                        <button class="remove-path-btn" title="删除此路径">−</button>
+                    </div>
+                </div>
+                <button id="addProjectPathBtn" class="secondary-btn">+ 添加路径</button>
+
+                <button id="loadProjectBtn">重新加载项目</button>
+
+                <label>重点阅读文件（可选）</label>
+                <textarea id="fileList" placeholder="留空则默认读取项目内所有可读代码文件；也可以填写 main.py, app.py, src/index.ts"></textarea>
+
+                <h3>项目结构</h3>
+                <div id="projectTreeContainer">尚未加载项目</div>
+            </div>
+        </div>
+
+        <!-- 重命名对话模态框 -->
+        <div id="renameModal" class="modal">
+            <div class="modal-content rename-modal-content">
+                <span class="close" id="renameModalClose">&times;</span>
+                <h2>重命名对话</h2>
+
+                <label>新的对话名称</label>
+                <input id="renameInput" type="text" placeholder="请输入对话名称">
+
+                <div class="modal-button-row">
+                    <button id="confirmRenameBtn" class="rename-confirm-btn">确认重命名</button>
+                    <button id="cancelRenameBtn" class="secondary-btn" type="button">取消</button>
+                </div>
+
+                <p id="renameStatus" class="rename-status"></p>
+            </div>
+        </div>
+
+        <!-- 修改建议面板 -->
+        <div id="suggestionPanel" class="suggestion-panel collapsed">
+            <div class="panel-header">
+                <span>修改建议</span>
+                <button id="closeSuggestionPanelBtn" class="icon-btn">✕</button>
+            </div>
+
+            <div id="suggestionStatus" class="suggestion-status">暂无修改建议。</div>
+
+            <div id="suggestionContent" class="suggestion-content"></div>
+        </div>
+    </div>
+
+    <script>
+        const CURRENT_MODEL = "{{ model_name }}";
+    </script>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
