@@ -218,6 +218,8 @@ async function loadModelOptions() {
 
 async function postJson(url, data) {
     try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
         const response = await fetch(url, {
             method: "POST",
             headers: {
@@ -227,7 +229,9 @@ async function postJson(url, data) {
             cache: "no-store",
             credentials: "same-origin",
             body: JSON.stringify(data),
+            signal: controller.signal,
         });
+        clearTimeout(timeoutId);
 
         const text = await response.text();
 
@@ -1159,7 +1163,6 @@ async function sendModifyRequest() {
     document.getElementById("suggestionContent").innerHTML = "";
     document.getElementById("suggestionStatus").textContent =
         "正在读取项目文件并请求模型生成修改建议，项目较大时可能需要较长时间...";
-    openSuggestionPanel();
 
     addMessage("user", message);
     document.getElementById("messageInput").value = "";

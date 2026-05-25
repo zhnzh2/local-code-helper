@@ -1,6 +1,6 @@
 from openai import OpenAI, APIError, APIConnectionError, RateLimitError, BadRequestError
 
-from config import (
+from core.config import (
     OPENROUTER_API_KEY,
     APP_NAME,
     APP_URL,

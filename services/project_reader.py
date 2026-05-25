@@ -163,6 +163,11 @@ def collect_all_project_files(
     total_chars = 0
 
     for file_path in sorted(project_root.rglob("*")):
+        try:
+            if file_path.is_symlink():
+                continue
+        except OSError:
+            continue
         if not file_path.is_file():
             continue
 

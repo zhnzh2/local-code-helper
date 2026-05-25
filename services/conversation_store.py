@@ -2,7 +2,7 @@ import json
 import uuid
 from pathlib import Path
 from datetime import datetime
-from config import OPENROUTER_MODEL, normalize_model_id
+from core.config import OPENROUTER_MODEL, normalize_model_id
 
 BASE_DIR = Path(__file__).resolve().parent
 CONVERSATION_DIR = BASE_DIR / ".code_helper_data" / "conversations"

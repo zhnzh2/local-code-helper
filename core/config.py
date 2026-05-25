@@ -300,16 +300,28 @@ MODEL_OPTIONS = [
     },
 ]
 
+# ── 缓存：只包含 chat: True 的文本对话模型 ────────────────
+_CHAT_MODEL_OPTIONS = None
+
+def _get_chat_model_options():
+    """延迟过滤并缓存，避免每次调用 get_all_model_ids 都遍历。"""
+    global _CHAT_MODEL_OPTIONS
+    if _CHAT_MODEL_OPTIONS is None:
+        _CHAT_MODEL_OPTIONS = [
+            {"company": g["company"], "models": [m for m in g["models"] if m.get("chat", False)]}
+            for g in MODEL_OPTIONS
+        ]
+        _CHAT_MODEL_OPTIONS = [g for g in _CHAT_MODEL_OPTIONS if g["models"]]
+    return _CHAT_MODEL_OPTIONS
+
+
 def get_all_model_ids(chat_only: bool = False) -> set[str]:
     model_ids: set[str] = set()
 
-    for group in MODEL_OPTIONS:
+    source = _get_chat_model_options() if chat_only else MODEL_OPTIONS
+    for group in source:
         for model in group.get("models", []):
-            if chat_only and not model.get("chat", False):
-                continue
-
             model_id = model.get("id")
-
             if model_id:
                 model_ids.add(model_id)
 
